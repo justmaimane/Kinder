@@ -1,0 +1,206 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  phone         String?
+  role          String    @default("parent") // parent, teacher, admin
+  classId       String?   // For teachers
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relationships
+  children      Child[]   @relation("ParentChildren")
+  staffClass    Class?    @relation("TeacherClass", fields: [classId], references: [id])
+  collectorFor  AuthorisedCollector[]
+  generatedCodes CollectionCode[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+}
+
+model Class {
+  id          String   @id @default(cuid())
+  name        String
+  teachers    User[]   @relation("TeacherClass")
+  children    Child[]
+  lessonPlans LessonPlan[]
+  mealLogs    MealLog[]
+}
+
+model Child {
+  id                    String    @id @default(cuid())
+  firstName             String
+  lastName              String
+  dateOfBirth          DateTime
+  photoUrl              String?
+  classId               String
+  allergies             String?
+  dietaryNotes          String?
+  emergencyContactName  String
+  emergencyContactPhone String
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  // Relationships
+  class                 Class                @relation(fields: [classId], references: [id])
+  parents               User[]               @relation("ParentChildren")
+  authorisedCollectors AuthorisedCollector[]
+  collectionCodes       CollectionCode[]
+  attendanceRecords     AttendanceRecord[]
+  mealNotes             ChildMealNote[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+}
+
+model AuthorisedCollector {
+  id           String   @id @default(cuid())
+  childId      String
+  parentId     String
+  name         String
+  relationship String
+  phone        String
+  photoUrl     String?
+  idReference  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relationships
+  child      Child    @relation(fields: [childId], references: [id])
+  parent     User     @relation(fields: [parentId], references: [id])
+  attendance AttendanceRecord[]
+}
+
+model CollectionCode {
+  id                 String    @id @default(cuid())
+  childId            String
+  generatedByParentId String
+  code               String    // Hashed for security
+  collectorName      String
+  validDate          DateTime
+  status             String    @default("active") // active, used, cancelled, expired
+  createdAt          DateTime  @default(now())
+  usedAt             DateTime?
+  cancelledAt        DateTime?
+
+  // Relationships
+  child     Child @relation(fields: [childId], references: [id])
+  parent    User  @relation(fields: [generatedByParentId], references: [id])
+  attendance AttendanceRecord[]
+}
+
+model AttendanceRecord {
+  id                String    @id @default(cuid())
+  childId           String
+  date              DateTime  @default(now())
+  status            String    // present, absent, late
+  absenceReason     String?
+  dropOffTime       DateTime?
+  dropOffStaffId    String?
+  collectionTime    DateTime?
+  collectorId       String?   // registered collector or collection code ID
+  collectorType     String?   // registered, code
+  collectionStaffId String?
+  notes             String?
+
+  // Relationships
+  child             Child                @relation(fields: [childId], references: [id])
+  collector         AuthorisedCollector? @relation(fields: [collectorId], references: [id])
+  code              CollectionCode?      @relation(fields: [collectorId], references: [id])
+}
+
+model LessonPlan {
+  id               String         @id @default(cuid())
+  classId          String
+  weekStartDate    DateTime
+  createdByStaffId String
+  publishedAt      DateTime?
+  lessons          DailyLesson[]
+
+  // Relationships
+  class Class @relation(fields: [classId], references: [id])
+}
+
+model DailyLesson {
+  id          String   @id @default(cuid())
+  planId      String
+  dayOfWeek   Int      // 1-5 (Mon-Fri)
+  subject     String
+  title       String
+  description String
+  imageUrl    String?
+  status      String   @default("draft") // draft, published
+  createdAt   DateTime @default(now())
+
+  // Relationships
+  plan LessonPlan @relation(fields: [planId], references: [id])
+}
+
+model MealLog {
+  id               String          @id @default(cuid())
+  classId          String
+  date             DateTime        @default(now())
+  mealType         String          // breakfast, lunch, snack
+  description      String
+  photoUrl         String?
+  createdByStaffId String
+  childNotes       ChildMealNote[]
+
+  // Relationships
+  class Class @relation(fields: [classId], references: [id])
+}
+
+model ChildMealNote {
+  id               String   @id @default(cuid())
+  mealLogId        String
+  childId          String
+  note             String
+  createdByStaffId String
+
+  // Relationships
+  mealLog MealLog @relation(fields: [mealLogId], references: [id])
+  child   Child   @relation(fields: [childId], references: [id])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  recipientId String
+  childId     String?
+  eventType   String
+  title       String
+  body        String
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  // Relationships
+  recipient User   @relation(fields: [recipientId], references: [id])
+  child     Child? @relation(fields: [childId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  timestamp DateTime @default(now())
+  eventType String
+  actorId   String
+  actorName String
+  childId   String?
+  childName String?
+  detail    String
+  metadata  String?  // JSON string
+
+  // Relationships
+  actor User   @relation(fields: [actorId], references: [id])
+  child Child? @relation(fields: [childId], references: [id])
+}
